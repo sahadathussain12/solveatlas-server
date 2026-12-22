@@ -1,0 +1,17 @@
+{
+  "name": "solveatlas-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "cors": "2.8.5",
+    "dotenv": "16.4.7",
+    "mongodb": "6.12.0",
+    "better-auth": "1.3.34"
+  }
+}
