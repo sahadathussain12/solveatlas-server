@@ -13,6 +13,7 @@ import saved from "./routes/saved.js";
 import reports from "./routes/reports.js";
 import notifications from "./routes/notifications.js";
 import ai from "./routes/ai.js";
+import admin from "./routes/admin.js";
 dotenv.config();
 const app=express();
 app.use(cors({origin:process.env.CLIENT_URL||"http://localhost:3000",credentials:true}));
@@ -38,6 +39,7 @@ app.use("/api/saved-solutions",saved);
 app.use("/api/reports",reports);
 app.use("/api/notifications",notifications);
 app.use("/api/ai",ai);
+app.use("/api/admin",admin);
 app.use((req,res)=>res.status(404).json({message:"Route not found."}));
 const PORT=process.env.PORT||5000;
 connectDB().then(()=>app.listen(PORT,()=>console.log("SolveAtlas server on port",PORT)))
