@@ -10,6 +10,8 @@
 // ready-made answers and says so (source: "fallback"). AI answers are
 // labelled too (source: "ai") and are never marked verified.
 import { Router } from "express";
+import { connectDB, tryGetDB } from "../lib/db.js";
+import { escapeRegex } from "../lib/validate.js";
 
 const router = Router();
 
@@ -350,7 +352,82 @@ function fallbackLabel(message) {
   return "Ready answer — AI key not set yet";
 }
 
-async function askRealAi(message) {
+// Conversation history from the client, sanitised and capped at 10.
+function cleanHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .filter((h) => h && ["user", "assistant"].includes(h.role) && typeof h.content === "string" && h.content.trim())
+    .slice(-10)
+    .map((h) => ({ role: h.role, content: h.content.trim().slice(0, 2000) }));
+}
+
+// Similar real problems from the DB (keyword match on title/description).
+// Returns [] when the DB is unavailable — never invents problems.
+const STOPWORDS = new Set(["the", "and", "for", "with", "how", "what", "why", "can", "this", "that", "have", "has", "not", "are", "you", "your", "problem", "somosya", "kivabe", "korbo", "amar", "ami"]);
+async function similarProblems(message) {
+  if (!process.env.MONGO_URI) return [];
+  try {
+    let db = tryGetDB();
+    if (!db) {
+      db = await Promise.race([
+        connectDB(),
+        new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+      ]);
+    }
+    if (!db) return [];
+    const words = [...new Set(
+      message.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+        .filter((w) => w.length >= 4 && !STOPWORDS.has(w))
+    )].slice(0, 6);
+    if (!words.length) return [];
+    const rx = new RegExp(words.map(escapeRegex).join("|"), "i");
+    const found = await db.collection("problems")
+      .find({ $or: [{ title: rx }, { description: rx }] })
+      .sort({ createdAt: -1 }).limit(3)
+      .project({ title: 1, category: 1 })
+      .toArray();
+    return found.map((p) => ({ _id: p._id, title: p.title, category: p.category || "" }));
+  } catch {
+    return [];
+  }
+}
+
+function followUpQuestion(message) {
+  const lang = detectLang(message);
+  const topic = topicOf(message.toLowerCase());
+  const questions = {
+    bn: {
+      wifi: "Router restart করে দেখেছেন কি?",
+      slow: "কোন app খুললে সবচেয়ে বেশি slow হয়?",
+      password: "Reset email কি spam ফোল্ডারে এসেছে?",
+      payment: "Payment-এর screenshot বা transaction নম্বর আছে কি?",
+      study: "কোন বিষয়ে সবচেয়ে বেশি সমস্যা হচ্ছে?",
+      job: "কোন ধরনের চাকরি খুঁজছেন?",
+      fallback: "সমস্যাটা কবে থেকে হচ্ছে, আর কী কী চেষ্টা করেছেন?",
+    },
+    en: {
+      wifi: "Have you tried restarting the router?",
+      slow: "Which app makes it slowest?",
+      password: "Did the reset email land in spam?",
+      payment: "Do you have a screenshot or transaction number?",
+      study: "Which subject is hardest for you?",
+      job: "What kind of job are you looking for?",
+      fallback: "Since when is this happening, and what have you already tried?",
+    },
+    roman: {
+      wifi: "Router restart kore dekhecho ki?",
+      slow: "Kon app khulle sobcheye beshi slow hoy?",
+      password: "Reset email ki spam folder a asche?",
+      payment: "Payment er screenshot ba transaction number ache ki?",
+      study: "Kon bisoye sobcheye beshi somosya hocche?",
+      job: "Kon dhoroner chakri khujcho?",
+      fallback: "Somosya ta kobe theke hocche, ar ki ki chesta korecho?",
+    },
+  };
+  return questions[lang][topic] || questions[lang].fallback;
+}
+
+async function askRealAi(message, history = []) {
   const url = process.env.AI_API_URL || "https://api.openai.com/v1/chat/completions";
   const model = process.env.AI_MODEL || "gpt-4o-mini";
   const controller = new AbortController();
@@ -367,6 +444,7 @@ async function askRealAi(message) {
         model,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
+          ...history,
           { role: "user", content: message },
         ],
         max_tokens: 500,
@@ -387,11 +465,24 @@ router.post("/chat", async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   if (!message) return res.status(400).json({ message: "Message is required." });
   if (message.length > 2000) return res.status(400).json({ message: "Message is too long." });
+  const history = cleanHistory(req.body?.history);
+  const [similar, followUp] = await Promise.all([
+    similarProblems(message),
+    Promise.resolve(followUpQuestion(message)),
+  ]);
 
   if (process.env.AI_API_KEY) {
-    const reply = await askRealAi(message);
+    const reply = await askRealAi(message, history);
     if (reply) {
-      const l = detectLang(message); return res.json({ reply, suggestions: readyAnswer(message).suggestions, source: "ai", label: l === "bn" ? "AI উত্তর — যাচাই করা নয়" : l === "roman" ? "AI answer — verified na" : "AI answer — not verified" });
+      const l = detectLang(message);
+      return res.json({
+        reply,
+        suggestions: readyAnswer(message).suggestions,
+        source: "ai",
+        label: l === "bn" ? "AI উত্তর — যাচাই করা নয়" : l === "roman" ? "AI answer — verified na" : "AI answer — not verified",
+        similarProblems: similar,
+        followUpQuestion: followUp,
+      });
     }
   }
   const ready = readyAnswer(message);
@@ -400,6 +491,8 @@ router.post("/chat", async (req, res) => {
     suggestions: ready.suggestions,
     source: "fallback",
     label: fallbackLabel(message),
+    similarProblems: similar,
+    followUpQuestion: followUp,
   });
 });
 
