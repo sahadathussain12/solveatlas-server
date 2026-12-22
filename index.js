@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { connectDB } from "./lib/db.js";
+import { toNodeHandler } from "better-auth/node";
+import { getAuth } from "./lib/auth.js";
 import problems from "./routes/problems.js";
 import solutions from "./routes/solutions.js";
 import users from "./routes/users.js";
@@ -13,6 +15,17 @@ import notifications from "./routes/notifications.js";
 dotenv.config();
 const app=express();
 app.use(cors({origin:process.env.CLIENT_URL||"http://localhost:3000",credentials:true}));
+// Better Auth handler. It must come before express.json() because
+// Better Auth reads the request body itself.
+app.all("/api/auth/*", (req, res) => {
+  const auth = getAuth();
+  if (!auth) {
+    return res.status(503).json({
+      message: "Login is not set up yet. Set MONGO_URI and BETTER_AUTH_SECRET in the server .env.",
+    });
+  }
+  return toNodeHandler(auth)(req, res);
+});
 app.use(express.json());
 app.get("/",(req,res)=>res.json({message:"SolveAtlas API is running."}));
 app.use("/api/problems",problems);
