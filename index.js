@@ -16,7 +16,9 @@ import ai from "./routes/ai.js";
 import admin from "./routes/admin.js";
 dotenv.config();
 const app=express();
-app.use(cors({origin:process.env.CLIENT_URL||"http://localhost:3000",credentials:true}));
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:3000")
+  .split(",").map((o) => o.trim()).filter(Boolean);
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 // Better Auth handler. It must come before express.json() because
 // Better Auth reads the request body itself.
 app.all("/api/auth/*", (req, res) => {
@@ -29,6 +31,18 @@ app.all("/api/auth/*", (req, res) => {
   return toNodeHandler(auth)(req, res);
 });
 app.use(express.json());
+// On Vercel there is no long-running server, so make sure MongoDB is
+// connected before any database route runs. Auth connects through its
+// own adapter and the AI chatbot must work even without a database.
+app.use("/api", async (req, res, next) => {
+  if (req.path.startsWith("/auth") || req.path.startsWith("/ai")) return next();
+  try {
+    await connectDB();
+    next();
+  } catch {
+    res.status(503).json({ message: "Database is not connected. Set MONGO_URI in Vercel / .env and allow network access in MongoDB Atlas." });
+  }
+});
 app.get("/",(req,res)=>res.json({message:"SolveAtlas API is running."}));
 app.use("/api/problems",problems);
 app.use("/api/solutions",solutions);
@@ -42,6 +56,10 @@ app.use("/api/ai",ai);
 app.use("/api/admin",admin);
 app.use((req,res)=>res.status(404).json({message:"Route not found."}));
 const PORT=process.env.PORT||5000;
-connectDB().then(()=>app.listen(PORT,()=>console.log("SolveAtlas server on port",PORT)))
-.catch(e=>{console.error(e.message);app.listen(PORT,()=>console.log("Server started without DB. Set MONGO_URI."))});
+// Locally we listen on a port. On Vercel the exported app is the handler,
+// so listening there would break the deployment.
+if (!process.env.VERCEL) {
+  connectDB().then(()=>app.listen(PORT,()=>console.log("SolveAtlas server on port",PORT)))
+  .catch(e=>{console.error(e.message);app.listen(PORT,()=>console.log("Server started without DB. Set MONGO_URI."))});
+}
 export default app;

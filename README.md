@@ -53,3 +53,15 @@ ready-made Bangla/English answers are used and labelled as such.
 Frontend repo: https://github.com/sahadathussain12/solveatlas-client
 
 Built by Sahadat Hussain — https://protfulliyo.vercel.app
+
+## Deploy on Vercel (server first)
+1. Vercel > Add New > Project > import `solveatlas-server`. Framework: Other. Root directory: `./`. Deploy.
+2. Project > Settings > Environment Variables — set these yourself (never in chat):
+   `MONGO_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (= this server's Vercel URL, no trailing slash),
+   `CLIENT_URL` (= the client Vercel URL; add it after the client is deployed, then redeploy),
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (optional, for Google login),
+   `AI_API_KEY` (optional, real AI chatbot).
+3. MongoDB Atlas > Network Access: allow access from anywhere (`0.0.0.0/0`) — Vercel has no fixed IP.
+4. Google Cloud > OAuth client: add redirect URI `<server URL>/api/auth/callback/google`
+   and JavaScript origin `<client URL>`.
+5. Redeploy after changing any environment variable. Check `<server URL>/` shows "SolveAtlas API is running."
