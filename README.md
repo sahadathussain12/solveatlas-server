@@ -29,6 +29,25 @@ Copy `.env.example` to `.env` and set your own values yourself. Never commit `.e
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 - `CLIENT_URL`
+- `ADMIN_EMAIL` (only for `npm run make-admin`)
+- `AI_API_KEY` (optional, real AI chatbot)
+- `AI_MODEL` (optional)
+- `AI_API_URL` (optional)
+
+## Admin account
+There is no separate admin password. Register normally on the website,
+set `ADMIN_EMAIL` to that email in `.env`, then run:
+
+```bash
+npm run make-admin
+```
+
+Log out and log in again — that account is now admin.
+
+## AI chatbot
+`POST /api/ai/chat` with `{ "message": "..." }`. If `AI_API_KEY` is set
+in `.env`, a real AI answers (labelled, never verified). Without a key,
+ready-made Bangla/English answers are used and labelled as such.
 
 ## Client
 Frontend repo: https://github.com/sahadathussain12/solveatlas-client

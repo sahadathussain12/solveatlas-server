@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch index.js",
-    "start": "node index.js"
+    "start": "node index.js",
+    "make-admin": "node scripts/make-admin.js"
   },
   "dependencies": {
     "express": "4.21.2",
