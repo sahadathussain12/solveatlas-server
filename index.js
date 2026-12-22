@@ -16,9 +16,15 @@ import ai from "./routes/ai.js";
 import admin from "./routes/admin.js";
 dotenv.config();
 const app=express();
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:3000")
-  .split(",").map((o) => o.trim()).filter(Boolean);
-app.use(cors({ origin: allowedOrigins, credentials: true }));
+const allowedOrigins = [...new Set([
+  ...(process.env.CLIENT_URL || "").split(",").map((o) => o.trim()).filter(Boolean),
+  "http://localhost:3000",
+  "https://solveatlas-client.vercel.app",
+])];
+app.use(cors({
+  origin: (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin)),
+  credentials: true,
+}));
 // Better Auth handler. It must come before express.json() because
 // Better Auth reads the request body itself.
 app.all("/api/auth/*", (req, res) => {

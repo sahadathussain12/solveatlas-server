@@ -22,12 +22,13 @@ router.post("/", requireAuth, async (req, res) => {
   if (!text || text.trim().length < 2) return res.status(400).json({ message: "Comment is too short." });
   if (text.length > 1000) return res.status(400).json({ message: "Comment is too long (max 1000 characters)." });
   if (!ObjectId.isValid(problemId || "") && !ObjectId.isValid(solutionId || ""))
-    return res.status(400).json({ message: "Valid problemId or solutionId is required." });
+    return res.status(400).json({ message: "This is an example problem. Comment on a real problem, or share your own problem first." });
   const doc = {
     problemId: ObjectId.isValid(problemId || "") ? new ObjectId(problemId) : null,
     solutionId: ObjectId.isValid(solutionId || "") ? new ObjectId(solutionId) : null,
     parentId: ObjectId.isValid(parentId || "") ? new ObjectId(parentId) : null,
     userId: req.user.id,
+    authorName: req.user.name || "SolveAtlas user",
     text: text.trim(),
     createdAt: new Date(),
   };
